@@ -9,9 +9,9 @@
 #
 # Xcode: this does NOT need Xcode 27 specifically -- any Xcode whose SDK is
 # iOS 26+ works (the source references iOS 26 symbols inside #available
-# guards). The macos-26 runner ships Xcode 26.x. When a macos-27 runner
-# image is available, change `runs-on` to macos-27 and XCODE_PATTERN to
-# 'Xcode_27*.app'.
+# guards). The macos-26 arm64 pool kept cancelling queued jobs for
+# capacity reasons (job never acquired a runner), so this now targets
+# the macos-27 image (Xcode 27.x).
 name: Build TrollStore JIT IPA
 
 "on":
@@ -29,12 +29,12 @@ name: Build TrollStore JIT IPA
         type: number
 
 env:
-  XCODE_PATTERN: "Xcode_26*.app"
+  XCODE_PATTERN: "Xcode_27*.app"
   DEPS_CACHE_VERSION: v1
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-27
     timeout-minutes: 300
     permissions:
       contents: read
