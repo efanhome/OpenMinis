@@ -4125,6 +4125,8 @@
 					"-force_load",
 					"$(ISH_LIBS_DIR)/libish_aot.a",
 					"-Wl,-stack_size,0x1000000",
+					"-weak_framework",
+					"AVFAudio",
 				);
 				OTHER_SWIFT_FLAGS = "";
 				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app;
@@ -4571,6 +4573,8 @@
 					"-lfakefs",
 					"-force_load",
 					"$(ISH_LIBS_DIR)/libish_aot.a",
+					"-weak_framework",
+					"AVFAudio",
 				);
 				OTHER_SWIFT_FLAGS = "";
 				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app;
@@ -4631,6 +4635,8 @@
 					"-force_load",
 					"$(ISH_LIBS_DIR)/libish_aot.a",
 					"-Wl,-stack_size,0x1000000",
+					"-weak_framework",
+					"AVFAudio",
 				);
 				OTHER_SWIFT_FLAGS = "";
 				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app;
