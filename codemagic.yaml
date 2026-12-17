@@ -25,9 +25,10 @@ workflows:
           set -euo pipefail
           sudo xcode-select -s "$(ls -d /Applications/Xcode-27*.app | sort -V | tail -1)"
           xcodebuild -version
-          brew install ninja llvm libarchive pkg-config meson go
+          brew install ninja llvm lld libarchive pkg-config meson go
           go version
           meson --version
+          /opt/homebrew/opt/lld/bin/ld.lld --version | head -1
           xcodebuild -downloadComponent MetalToolchain || true
 
       - name: Fetch iSH submodule and prepare xcconfig
@@ -41,7 +42,7 @@ workflows:
           set -euo pipefail
           ./deps/build_lame.sh
           ./deps/build_ffmpeg.sh
-          ./deps/build_ish.sh
+          PATH="/opt/homebrew/opt/lld/bin:$PATH" ./deps/build_ish.sh
           ./deps/prepare_alpine_rootfs.sh
           ./deps/build_rclone_ios.sh
 
