@@ -58,10 +58,10 @@ workflows:
             echo "Cached: deps/lame-build/lib/libmp3lame.a"
           fi
 
-          if [ ! -d deps/frameworks/FFmpeg.framework ]; then
+          if [ ! -d deps/frameworks/FFmpeg.xcframework ]; then
             ./deps/build_ffmpeg.sh
           else
-            echo "Cached: deps/frameworks/FFmpeg.framework"
+            echo "Cached: deps/frameworks/FFmpeg.xcframework"
           fi
 
           if [ ! -f deps/libs/libish.a ] || [ ! -f deps/libs/libish_aot.a ]; then
@@ -97,6 +97,8 @@ workflows:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$DERIVED" \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
