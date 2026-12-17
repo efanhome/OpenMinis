@@ -1,17 +1,12 @@
-# Codemagic fallback builder for the TrollStore JIT IPA.
+# Codemagic builder for the TrollStore JIT IPA (iOS 16.2+ compatible).
 #
-# Use this if GitHub-hosted macOS arm64 runners keep cancelling queued jobs
-# for capacity reasons. To use it:
-#   1. Sign up at https://codemagic.io with GitHub (free plan includes a
-#      monthly pool of macOS build minutes; a cold build compiles all
-#      native deps from scratch and takes a while).
-#   2. Add this repository (efanhome/OpenMinis) and start the
-#      "Build TrollStore JIT IPA" workflow.
-#   3. Download the Minis-*.ipa artifact from the finished build.
+# To use:
+#   1. Connect efanhome/OpenMinis in https://codemagic.io.
+#   2. Start the "Build TrollStore JIT IPA" workflow on branch `main`.
+#   3. Download Minis-*.ipa from the build artifacts.
 #
-# Any Xcode with an iOS 26+ SDK works (the source references iOS 26 symbols
-# inside #available guards). Pinned to 27.3 below (available on Codemagic
-# per their Dec 2026 notice, closest to the 27.2 SDK of the original IPA).
+# Pinned to Xcode 27.3 (closest to the 27.2 SDK of the original IPA; any
+# Xcode with an iOS 26+ SDK works for the #available(iOS 26) Swift symbols).
 workflows:
   build-trollstore-jit-ipa:
     name: Build TrollStore JIT IPA
@@ -19,16 +14,31 @@ workflows:
     max_build_duration: 120
     environment:
       xcode: "27.3"
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/deps/lame-build
+        - $CM_BUILD_DIR/deps/frameworks
+        - $CM_BUILD_DIR/deps/libs
+        - $CM_BUILD_DIR/deps/include
+        - $CM_BUILD_DIR/deps/resources
+        - $CM_BUILD_DIR/deps/.cache
+        - $HOME/go/pkg/mod
     scripts:
       - name: Select Xcode and install tools
         script: |
           set -euo pipefail
-          sudo xcode-select -s "$(ls -d /Applications/Xcode-27*.app | sort -V | tail -1)"
+          if ls -d /Applications/Xcode-27*.app >/dev/null 2>&1; then
+            sudo xcode-select -s "$(ls -d /Applications/Xcode-27*.app | sort -V | tail -1)"
+          fi
           xcodebuild -version
+          echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
           brew install ninja llvm lld libarchive pkg-config meson go
           go version
           meson --version
+          ninja --version
+          /opt/homebrew/opt/llvm/bin/clang --version | head -1
           /opt/homebrew/opt/lld/bin/ld.lld --version | head -1
+          PKG_CONFIG_PATH="/opt/homebrew/opt/libarchive/lib/pkgconfig" pkg-config --modversion libarchive
           xcodebuild -downloadComponent MetalToolchain || true
 
       - name: Fetch iSH submodule and prepare xcconfig
@@ -40,26 +50,65 @@ workflows:
       - name: Build native deps (LAME -> FFmpeg -> iSH -> Alpine -> Rclone)
         script: |
           set -euo pipefail
-          ./deps/build_lame.sh
-          ./deps/build_ffmpeg.sh
-          PATH="/opt/homebrew/opt/lld/bin:$PATH" ./deps/build_ish.sh
-          ./deps/prepare_alpine_rootfs.sh
-          ./deps/build_rclone_ios.sh
+          if [ ! -f deps/lame-build/lib/libmp3lame.a ]; then
+            ./deps/build_lame.sh
+          else
+            echo "Cached: deps/lame-build/lib/libmp3lame.a"
+          fi
+
+          if [ ! -d deps/frameworks/FFmpeg.framework ]; then
+            ./deps/build_ffmpeg.sh
+          else
+            echo "Cached: deps/frameworks/FFmpeg.framework"
+          fi
+
+          if [ ! -f deps/libs/libish.a ] || [ ! -f deps/libs/libish_aot.a ]; then
+            # Only prepend lld (NOT llvm) to PATH so Apple's Xcode clang stays
+            # first for `-arch arm64` while llvm clang can find `ld.lld`.
+            PATH="/opt/homebrew/opt/lld/bin:$PATH" ./deps/build_ish.sh
+          else
+            echo "Cached: deps/libs/libish*.a"
+          fi
+
+          if [ ! -f deps/resources/alpine-rootfs.zip ]; then
+            # libarchive is keg-only in Homebrew; expose its pkg-config/headers/libs
+            # for the native meson build of tools/fakefsify.
+            PKG_CONFIG_PATH="/opt/homebrew/opt/libarchive/lib/pkgconfig:${PKG_CONFIG_PATH:-}" \
+            LDFLAGS="-L/opt/homebrew/opt/libarchive/lib ${LDFLAGS:-}" \
+            CPPFLAGS="-I/opt/homebrew/opt/libarchive/include ${CPPFLAGS:-}" \
+              ./deps/prepare_alpine_rootfs.sh
+          else
+            echo "Cached: deps/resources/alpine-rootfs.zip"
+          fi
+
+          if [ ! -d deps/frameworks/Rclone.xcframework ]; then
+            ./deps/build_rclone_ios.sh
+          else
+            echo "Cached: deps/frameworks/Rclone.xcframework"
+          fi
 
       - name: Build Minis.app (unsigned) and check AVFAudio is weak
         script: |
           set -euo pipefail
+          DERIVED="$CM_BUILD_DIR/DerivedData"
           xcodebuild -project src/ios/Minis.xcodeproj -scheme Minis \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO build
-          APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -maxdepth 6 -name 'Minis.app' -type d | head -1)
-          test -n "$APP_PATH"
+            -derivedDataPath "$DERIVED" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          APP_PATH="$DERIVED/Build/Products/Release-iphoneos/Minis.app"
+          test -d "$APP_PATH"
           echo "$APP_PATH" > /tmp/minis-app-path.txt
           echo "APP_PATH=$APP_PATH"
-          otool -L "$APP_PATH/Minis" | grep -i AVFAudio || true
+          echo "== otool -L (AVFAudio) =="
+          otool -L "$APP_PATH/Minis" | grep -i AVFAudio || echo "(AVFAudio not linked)"
+          echo "== LC_BUILD_VERSION =="
+          otool -l "$APP_PATH/Minis" | grep -A3 LC_BUILD_VERSION
           if otool -L "$APP_PATH/Minis" | grep -i AVFAudio | grep -qv weak; then
-            echo "AVFAudio is hard-linked; the app would not launch on iOS 16.x"
+            echo "ERROR: AVFAudio is hard-linked; the app will not launch on iOS 16.x"
             exit 1
           fi
 
@@ -71,11 +120,19 @@ workflows:
           import plistlib
           with open("src/ios/Minis.entitlements", "rb") as f:
               ent = plistlib.load(f)
+          # Strip provisioning-bound keys (matching the official trollstore-jit IPA)
+          for k in (
+              "aps-environment",
+              "com.apple.developer.icloud-container-identifiers",
+              "com.apple.developer.icloud-services",
+              "com.apple.developer.ubiquity-container-identifiers",
+          ):
+              ent.pop(k, None)
           ent["get-task-allow"] = True
           ent["dynamic-codesigning"] = True
           with open("/tmp/TrollStore.entitlements", "wb") as f:
               plistlib.dump(ent, f)
-          print("wrote /tmp/TrollStore.entitlements")
+          print("TrollStore entitlements keys:", sorted(ent.keys()))
           PY
 
           STAGE=/tmp/IPAstage
@@ -84,13 +141,16 @@ workflows:
           cp -R "$APP_PATH" "$STAGE/Payload/Minis.app"
           APP="$STAGE/Payload/Minis.app"
 
-          for fw in "$APP"/Frameworks/*.framework; do
-            [ -d "$fw" ] || continue
-            codesign --force --sign - "$fw"
-          done
-          find "$APP/Frameworks" -maxdepth 1 -name '*.dylib' -exec codesign --force --sign - {} +
+          if [ -d "$APP/Frameworks" ]; then
+            for fw in "$APP"/Frameworks/*.framework; do
+              [ -d "$fw" ] || continue
+              codesign --force --sign - "$fw"
+            done
+            find "$APP/Frameworks" -maxdepth 1 -name '*.dylib' -exec codesign --force --sign - {} +
+          fi
           sign_appex () {
             local appex="$1" ent="$2"
+            [ -d "$appex" ] || return 0
             if [ -n "$ent" ] && [ -f "$ent" ]; then
               codesign --force --sign - --entitlements "$ent" "$appex"
             else
