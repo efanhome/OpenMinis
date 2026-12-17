@@ -25,8 +25,9 @@ workflows:
           set -euo pipefail
           sudo xcode-select -s "$(ls -d /Applications/Xcode-27*.app | sort -V | tail -1)"
           xcodebuild -version
-          brew install ninja llvm libarchive pkg-config
-          pip3 install meson
+          brew install ninja llvm libarchive pkg-config meson go
+          go version
+          meson --version
           xcodebuild -downloadComponent MetalToolchain || true
 
       - name: Fetch iSH submodule and prepare xcconfig
