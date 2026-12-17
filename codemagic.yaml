@@ -10,20 +10,20 @@
 #   3. Download the Minis-*.ipa artifact from the finished build.
 #
 # Any Xcode with an iOS 26+ SDK works (the source references iOS 26 symbols
-# inside #available guards); if Codemagic offers Xcode 27, change the
-# version below and in the select step.
+# inside #available guards). Pinned to 27.3 below (available on Codemagic
+# per their Dec 2026 notice, closest to the 27.2 SDK of the original IPA).
 workflows:
   build-trollstore-jit-ipa:
     name: Build TrollStore JIT IPA
     instance_type: mac_mini_m2
     max_build_duration: 120
     environment:
-      xcode: "26.0"
+      xcode: "27.3"
     scripts:
       - name: Select Xcode and install tools
         script: |
           set -euo pipefail
-          sudo xcode-select -s "$(ls -d /Applications/Xcode-26*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$(ls -d /Applications/Xcode-27*.app | sort -V | tail -1)"
           xcodebuild -version
           brew install ninja llvm libarchive pkg-config
           pip3 install meson
