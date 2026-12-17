@@ -133,7 +133,10 @@ workflows:
           ):
               ent.pop(k, None)
           ent["get-task-allow"] = True
-          ent["dynamic-codesigning"] = True
+          # Do NOT add dynamic-codesigning. On iOS 15+ A12 and later, AMFI
+          # rejects that entitlement at posix_spawn (EBADEXEC 85, no crash
+          # report) even after TrollStore's App Store Fast Path. get-task-allow
+          # is enough for JIT via TrollStore "Open with JIT" / StikDebug.
           with open("/tmp/TrollStore.entitlements", "wb") as f:
               plistlib.dump(ent, f)
           print("TrollStore entitlements keys:", sorted(ent.keys()))

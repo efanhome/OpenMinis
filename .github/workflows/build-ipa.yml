@@ -147,10 +147,11 @@ jobs:
           src = "src/ios/Minis.entitlements"
           with open(src, "rb") as f:
               ent = plistlib.load(f)
-          # Keys the TrollStore JIT build needs on top of the app's own
-          # entitlements (same as in the distributed trollstore-jit IPA).
+          # get-task-allow is what TrollStore JIT needs. Do NOT add
+          # dynamic-codesigning: on iOS 15+ A12 and later, AMFI rejects that
+          # entitlement at posix_spawn (EBADEXEC 85, no crash report) even
+          # after TrollStore's App Store Fast Path.
           ent["get-task-allow"] = True
-          ent["dynamic-codesigning"] = True
           out = os.path.join(os.environ["RUNNER_TEMP"], "TrollStore.entitlements")
           with open(out, "wb") as f:
               plistlib.dump(ent, f)
@@ -190,8 +191,12 @@ jobs:
           echo "IPA_NAME=$IPA_NAME" >> "$GITHUB_ENV"
           (cd "$STAGE" && zip -qry "$GITHUB_WORKSPACE/$IPA_NAME" Payload)
           ls -lh "$GITHUB_WORKSPACE/$IPA_NAME"
-          echo "== embedded entitlements (expect get-task-allow) =="
-          codesign -d --entitlements :- "$APP" 2>/dev/null | grep -A1 -i "get-task-allow\|dynamic-codesigning" || true
+          echo "== embedded entitlements (expect get-task-allow, no dynamic-codesigning) =="
+          codesign -d --entitlements :- "$APP" 2>/dev/null | grep -A1 -i "get-task-allow" || true
+          if codesign -d --entitlements :- "$APP" 2>/dev/null | grep -q "dynamic-codesigning"; then
+            echo "::error::dynamic-codesigning is banned on iOS 15+ A12+ and makes the app fail to spawn (EBADEXEC 85)."
+            exit 1
+          fi
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
